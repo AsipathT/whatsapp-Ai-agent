@@ -1,0 +1,6 @@
+.env
+n8n_data/
+qdrant_data/
+postgres_data/
+pdfs/*.pdf
+!pdfs/.gitkeep

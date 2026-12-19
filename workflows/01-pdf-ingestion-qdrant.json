@@ -1,0 +1,241 @@
+{
+  "name": "01 - PDF Ingestion to Qdrant (Gemini)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload PDF to Knowledge Base",
+        "formDescription": "Upload one or more PDF files. They will be parsed, chunked, embedded with Google Gemini, and stored in Qdrant for the WhatsApp chatbot.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "PDF Documents",
+              "fieldKey": "pdf_files",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-111111111101",
+      "name": "Upload PDF Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -420,
+        120
+      ],
+      "webhookId": "upload-pdf-knowledge-base"
+    },
+    {
+      "parameters": {
+        "jsCode": "const uploadedAt = new Date().toISOString();\nconst results = [];\n\nfor (const item of $input.all()) {\n  const binaries = item.binary || {};\n  for (const [key, binaryObj] of Object.entries(binaries)) {\n    results.push({\n      json: {\n        fileName: binaryObj.fileName || `${key}.pdf`,\n        mimeType: binaryObj.mimeType || 'application/pdf',\n        uploadedAt,\n      },\n      binary: {\n        data: binaryObj,\n      },\n    });\n  }\n}\n\nif (results.length === 0) {\n  throw new Error('No PDF file was uploaded.');\n}\n\nreturn results;"
+      },
+      "id": "a1111111-1111-4111-8111-111111111102",
+      "name": "Normalize PDF Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "pdf_knowledge_base",
+          "mode": "list",
+          "cachedResultName": "pdf_knowledge_base"
+        },
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-111111111103",
+      "name": "Qdrant Vector Store (Insert)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        120
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "QDRANT_CREDENTIAL_ID",
+          "name": "Qdrant Local / Cloud"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "a1111111-1111-4111-8111-111111111104",
+      "name": "Embeddings Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        0,
+        360
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "binaryDataKey": "data",
+        "loader": "pdfLoader",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $json.fileName }}"
+              },
+              {
+                "name": "uploaded_at",
+                "value": "={{ $json.uploadedAt }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a1111111-1111-4111-8111-111111111105",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        220,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-111111111106",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        220,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1111111-1111-4111-8111-111111111101",
+              "name": "status",
+              "value": "indexed",
+              "type": "string"
+            },
+            {
+              "id": "b1111111-1111-4111-8111-111111111102",
+              "name": "collection",
+              "value": "pdf_knowledge_base",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-111111111107",
+      "name": "Ingestion Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Upload PDF Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize PDF Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize PDF Files": {
+      "main": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store (Insert)",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store (Insert)",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store (Insert)": {
+      "main": [
+        [
+          {
+            "node": "Ingestion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
