@@ -1,6 +1,30 @@
+﻿# Environment variables and secrets
 .env
+.env.*
+!.env.example
+
+# Application data
 n8n_data/
 qdrant_data/
 postgres_data/
-pdfs/*.pdf
+
+# Backups and database dumps
+backups/
+*.dump
+*.sql
+*.backup
+*.bak
+
+# Uploaded documents
+pdfs/*
 !pdfs/.gitkeep
+
+# Logs
+*.log
+logs/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
